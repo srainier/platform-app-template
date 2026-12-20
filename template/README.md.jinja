@@ -103,8 +103,7 @@ these are injected by Pulumi as App Platform secrets — you never manage them m
 
 ## Deploying to the shared platform
 
-The full first-time procedure, including which key to copy from each vendor, is
-the [new-app guide](https://github.com/{{ github_handle }}/platform-app-template/blob/main/docs/new-app-guide.md)
+The full first-time procedure is the [new-app guide](https://github.com/{{ github_handle }}/platform-app-template/blob/main/docs/new-app-guide.md)
 in platform-app-template.
 In short, from the repo root:
 
@@ -116,15 +115,8 @@ bash scripts/preflight-new-app.sh      # checks GitHub, Pulumi, DO token, secret
 
 cd infra
 pulumi stack init prod                 # first time only; you own this stack
-# Copy each value in the vendor UI, then run its line (keeps it out of history):
-pbpaste | pulumi config set --secret clerk_secret_key
-pbpaste | pulumi config set --secret flagsmith_api_key   # server-side key, ser.…
-pbpaste | pulumi config set --secret sentry_dsn
-pbpaste | pulumi config set --secret honeycomb_api_key   # ingest key, 64 chars
-{%- if include_frontend %}
-pbpaste | pulumi config set clerk_publishable_key        # pk_test_…, not secret
-{%- endif %}
-git add Pulumi.prod.yaml && git commit -m "chore: prod config" && git push   # CI reads it (values are encrypted)
+# SaaS credentials (Clerk, Flagsmith, Sentry, Honeycomb) default to the
+# platform's shared set, so there is nothing to configure.
 
 pulumi up                              # creates the app + per-app database/user/pool
 ```
@@ -147,11 +139,8 @@ After that, every merge to `main` deploys automatically (GitHub Actions runs
 |---|---|---|
 | `DIGITALOCEAN_TOKEN` (`app-deployer`) | local env + GitHub Actions secret | you (issued by admin) |
 | `PULUMI_ACCESS_TOKEN` | local + GitHub Actions secret | you |
-| `clerk_secret_key` | Pulumi config secret | you (Clerk **Development** instance) |
-| `clerk_publishable_key` | Pulumi config (non-secret) | you (frontend only) |
-| `flagsmith_api_key` | Pulumi config secret | you (server-side environment key) |
-| `sentry_dsn` | Pulumi config secret | you |
-| `honeycomb_api_key` | Pulumi config secret | you (ingest key) |
+| Clerk, Flagsmith, Sentry, Honeycomb keys | platform-infra `default_*` outputs (shared) | platform admin, once |
+| …or this app's own | Pulumi config (`scripts/load-config.sh`) | you, only if you need isolation |
 | Trusted source + schema grant | platform clusters | **platform admin** (onboard-app.sh) |
 
 ## GitHub Actions Secrets Required
@@ -162,16 +151,26 @@ After that, every merge to `main` deploys automatically (GitHub Actions runs
 | `DIGITALOCEAN_TOKEN` | `app-deployer` DigitalOcean token (used by deploy workflow) |
 
 Set each by copying it, then `pbpaste | gh secret set <NAME>`. Until both exist,
-the deploy workflow skips with a warning. SaaS credentials are **Pulumi config
-secrets**, not GitHub secrets; Pulumi injects them into App Platform at deploy.
+the deploy workflow skips with a warning. SaaS credentials are never GitHub
+secrets; Pulumi injects them into App Platform at deploy.
+
+## Shared SaaS defaults
+
+This app uses the platform's shared Clerk application, Sentry project,
+Honeycomb key and Flagsmith key. That means its users live in the same Clerk
+user pool as other experiment apps, its Sentry events sit in the shared project
+tagged `app:{{ app_name }}`, and its traces are in the Honeycomb dataset
+`{{ app_name }}`. To move to dedicated ones, follow
+[credentials.md](https://github.com/{{ github_handle }}/platform-app-template/blob/main/docs/credentials.md)
+in platform-app-template, then `pulumi up`.
 
 ## Tearing it down
 
 `pulumi destroy` needs `database:delete`, which the `app-deployer` token
 deliberately lacks, so ask the platform admin to run it with their token. Then
-remove the app's ID from platform-infra `trusted_app_ids` (PR), delete the
-GitHub repo, and delete the Clerk app, Flagsmith key, Sentry project and
-Honeycomb key.
+remove the app's ID from platform-infra `trusted_app_ids` (PR) and delete the
+GitHub repo. If the app had its own Clerk app, Flagsmith key, Sentry project or
+Honeycomb key, delete those too; the shared defaults need no cleanup.
 
 ## Feature Flags
 

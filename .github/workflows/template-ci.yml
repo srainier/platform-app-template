@@ -1,0 +1,90 @@
+name: Template CI
+
+# Renders the template and runs every check a generated app would run, so a
+# broken template (or a dependency release that breaks a fresh lock) is caught
+# here rather than when someone next starts an app. Dependencies are locked at
+# generation time, so the weekly run tests what a new app would get today.
+
+on:
+  push:
+  schedule:
+    - cron: "41 13 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    name: Render (${{ matrix.variant }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: api-only
+            frontend: "false"
+            ios: "false"
+          - variant: frontend
+            frontend: "true"
+            ios: "false"
+          - variant: frontend-ios
+            frontend: "true"
+            ios: "true"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@v8.2.0
+        with:
+          version: latest
+
+      - name: Render the template
+        run: |
+          uv tool install copier
+          copier copy --trust --defaults --vcs-ref HEAD . "${RUNNER_TEMP}/app" \
+            -d app_name=ci-app -d "app_display_name=CI App" \
+            -d "include_frontend=${{ matrix.frontend }}" -d "include_ios=${{ matrix.ios }}" \
+            -d github_handle=srainier -d pulumi_org=srainier
+          cd "${RUNNER_TEMP}/app"
+          test -f backend/uv.lock && test -f infra/uv.lock
+          # The app's own workflows must be valid, and its scripts must parse.
+          for f in scripts/*.sh; do bash -n "$f"; done
+          git init -q . && git add -A   # dev-env.sh and friends expect a repo
+
+      - name: Backend (ruff, pyright, pytest)
+        working-directory: ${{ runner.temp }}/app/backend
+        run: |
+          uv sync --group dev
+          uv run ruff check .
+          uv run ruff format --check .
+          uv run pyright
+          uv run pytest
+
+      - name: Infra (ruff, pyright)
+        working-directory: ${{ runner.temp }}/app/infra
+        run: |
+          uv sync --group dev
+          uv run ruff check .
+          uv run ruff format --check .
+          uv run pyright
+
+      - name: Generated workflows (actionlint)
+        working-directory: ${{ runner.temp }}/app
+        run: uvx --from actionlint-py actionlint .github/workflows/*.yml
+
+      - uses: actions/setup-node@v6
+        if: matrix.frontend == 'true'
+        with:
+          node-version: "24"
+
+      - name: Frontend (biome, build)
+        if: matrix.frontend == 'true'
+        working-directory: ${{ runner.temp }}/app/frontend
+        env:
+          NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_ZXhhbXBsZS5jbGVyay5hY2NvdW50cy5kZXYk
+        run: |
+          npm install
+          npx biome check .
+          npm run build

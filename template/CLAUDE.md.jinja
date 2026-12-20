@@ -1,0 +1,70 @@
+# {{ app_display_name }}
+
+Guidance for coding agents working in this repo. Human docs are in `README.md`.
+
+## What this is
+
+An app scaffolded from `{{ github_handle }}/platform-app-template`, running on
+the shared `platform-infra` stack on DigitalOcean App Platform.
+
+- `backend/`: FastAPI, Python 3.13, uv. Entry point `app/main.py`; routes in
+  `app/api/`; settings in `app/config.py`; models in `app/models.py`.
+{%- if include_frontend %}
+- `frontend/`: Next.js static export, TypeScript strict, Biome. It calls the
+  backend at `/api` in production.
+{%- endif %}
+{%- if include_ios %}
+- `ios/`: SwiftUI placeholder.
+{%- endif %}
+- `infra/`: Pulumi (Python) for this app only: database, user, connection pool
+  and the App Platform app. Stack `{{ pulumi_org }}/{{ app_name }}/prod`.
+- `scripts/`: operational helpers. `verify-live.sh` smoke-tests production.
+
+## Commands
+
+```bash
+# Backend (from backend/)
+uv sync --group dev
+uv run pytest
+uv run ruff check . && uv run ruff format --check .
+uv run pyright                      # strict; must stay at 0 errors
+uv run uvicorn app.main:app --reload   # needs `docker compose up -d --wait` at the repo root
+{%- if include_frontend %}
+
+# Frontend (from frontend/)
+npm install
+npx biome check .
+npm run build
+{%- endif %}
+
+# Infra (from infra/)
+uv sync --group dev && uv run ruff check . && uv run pyright
+```
+
+Run the checks for whatever you touched before committing. CI
+(`.github/workflows/checks.yml`) runs the same ones.
+
+## How changes reach production
+
+Merging to `main` deploys: GitHub Actions runs `pulumi up`, App Platform
+rebuilds from the push, and the Deploy workflow waits for the release and runs
+`scripts/verify-live.sh`. There is no staging environment. Work on a branch and
+open a pull request; don't push to `main` directly.
+
+## Rules
+
+- Never print, log or commit a secret. Runtime secrets are injected by Pulumi;
+  there are none in this repo and you don't need any to run the tests.
+- Don't run `pulumi up`, `pulumi destroy` or `pulumi refresh` yourself. Change
+  `infra/` in a pull request and let CI apply it.
+- Don't change `infra/resources/database.py`'s pool size or names without being
+  asked: the shared cluster's connection budget is split between apps.
+- Clerk, Flagsmith, Sentry and Honeycomb are shared with other experiment apps
+  by default. Prefix any feature flag you add with
+  `{{ app_name | replace('-', '_') }}_`.
+- `Note`, `/notes` and `/debug/error` are scaffold demos. Replace them when you
+  build real features; `/notes` accepts anonymous writes as shipped.
+- Schema changes: there are no migrations yet (`create_all` runs at startup).
+  Adding a column to an existing table needs a migration tool first; say so
+  instead of working around it.
+- `.copier-answers.yml` is managed by copier. Don't edit it.

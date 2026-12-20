@@ -1,8 +1,18 @@
-# Credentials for a new app
+# Giving an app its own SaaS credentials
 
-Step-by-step instructions for collecting the five runtime values a new app needs
-(README steps 9–10). Each service shows several look-alike keys, so each section
-ends with a **Copy this / Not these** table.
+**A new app doesn't need this page.** Apps use the platform's shared Clerk
+application, Sentry project, Honeycomb key and Flagsmith key by default. Come
+here when an app outgrows that: it needs its own user pool, its own Sentry
+project, or a production Clerk instance.
+
+You can move one service at a time; anything you don't set keeps using the
+shared default. The exception is Clerk: set both of its keys together, because
+they must come from the same application. Each service shows several look-alike
+keys, so each section ends with a **Copy this / Not these** table.
+
+The same click paths create the shared set itself. For that, use the names in
+platform-infra `scripts/setup-saas.md` and store the values on the
+platform-infra stack as `default_<key>`.
 
 UI paths were checked against each vendor's docs in October 2026. If a menu has
 moved, the key formats in the tables are the reliable check.
@@ -21,8 +31,9 @@ pbpaste | pulumi -C infra config set --secret sentry_dsn
 pbpaste | pulumi -C infra config set --secret honeycomb_api_key
 ```
 
-Run `pulumi stack init prod` in `infra/` first. The encrypted values land in
-`infra/Pulumi.prod.yaml`, which **is** committed because CI reads it.
+The encrypted values land in `infra/Pulumi.prod.yaml`, which **is** committed
+because CI reads it. Then run `bash scripts/check-config.sh` (each line shows
+`[own]` or `[platform default]`) and `pulumi up`.
 
 For local development, `bash scripts/dev-env.sh` copies these same values into
 the git-ignored `backend/.env` and `frontend/.env.local` without printing them.
@@ -153,6 +164,3 @@ curl -s -H "X-Environment-Key: $(pulumi config get flagsmith_api_key)" \
 - **`PULUMI_ACCESS_TOKEN`** (GitHub Actions secret only): create a dedicated
   token in Pulumi Cloud → **Personal access tokens**. Don't reuse your CLI
   login.
-- **Setup-only tokens** for `scripts/setup-saas.sh` (`FLAGSMITH_SERVER_API_KEY`,
-  `SENTRY_AUTH_TOKEN`, `HONEYCOMB_CONFIGURATION_API_KEY`): never store these in
-  the repo, in Pulumi config, or in GitHub secrets.

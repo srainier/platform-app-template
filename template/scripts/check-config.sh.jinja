@@ -1,9 +1,15 @@
 #!/usr/bin/env bash
-# Check this app's SaaS config: formats plus a read-only call to each vendor.
-# Never prints a secret value. Exits non-zero if any check fails.
+# Check the SaaS values this app will deploy with: its own Pulumi config where
+# set, otherwise the platform's shared defaults. Checks formats plus a
+# read-only call to each vendor. Never prints a secret value. Exits non-zero
+# if any check fails.
 set -euo pipefail
 cd "$(dirname "$0")/../infra"
 
+PLATFORM_STACK="{{ pulumi_org }}/platform-infra/prod"
+
+# App config arrives on stdin and platform outputs on fd 3, so no secret is
+# ever in argv or the environment.
 pulumi config --json --show-secrets --stack prod | INCLUDE_FRONTEND="{{ 'yes' if include_frontend else 'no' }}" python3 -c '
 import base64, json, os, re, sys, urllib.error, urllib.request
 
@@ -13,6 +19,18 @@ for key, entry in json.load(sys.stdin).items():
     app, _, name = key.partition(":")
     cfg[name] = entry.get("value") or ""
 
+# Keys this app does not set fall back to the platform default_<key> output.
+with os.fdopen(3) as f:
+    platform = json.load(f)
+source = {}
+for name in ("clerk_secret_key", "clerk_publishable_key", "flagsmith_api_key",
+             "sentry_dsn", "honeycomb_api_key"):
+    if cfg.get(name):
+        source[name] = "own"
+    else:
+        cfg[name] = platform.get(f"default_{name}") or ""
+        source[name] = "platform default"
+
 failed = False
 
 
@@ -20,7 +38,7 @@ def report(name, ok, detail):
     global failed
     failed |= not ok
     status = "ok  " if ok else "FAIL"
-    print(f"  {status}  {name:22} {detail}")
+    print(f"  {status}  {name:22} [{source.get(name, "?")}] {detail}")
 
 
 def get(url, headers=None):
@@ -37,7 +55,7 @@ def get(url, headers=None):
 def fmt(name, pattern, hint):
     v = cfg.get(name, "")
     if not v:
-        report(name, False, "not set")
+        report(name, False, "not set here and no platform default")
         return None
     if not re.fullmatch(pattern, v):
         report(name, False, f"wrong format (expected {hint})")
@@ -77,4 +95,4 @@ if v:
     report("honeycomb_api_key", s == 200 and kind == "ingest", f"HTTP {s}, key type {kind}")
 
 sys.exit(1 if failed else 0)
-'
+' 3< <(pulumi stack output --json --show-secrets --stack "${PLATFORM_STACK}" 2>/dev/null || echo '{}')

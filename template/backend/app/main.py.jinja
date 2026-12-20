@@ -23,6 +23,8 @@ if settings.sentry_dsn:
         environment=settings.environment,
         traces_sample_rate=0.1,
     )
+    # Experiment apps share one Sentry project; this tag tells them apart.
+    sentry_sdk.set_tag("app", "{{ app_name }}")
 
 
 @asynccontextmanager

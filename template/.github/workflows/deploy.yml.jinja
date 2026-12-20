@@ -41,6 +41,16 @@ jobs:
         env:
           PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
           DIGITALOCEAN_TOKEN: ${{ secrets.DIGITALOCEAN_TOKEN }}
+      # `pulumi up` returns before DigitalOcean has built and released the new
+      # code, so wait for that and smoke-test the result. Green means live.
+      - name: Wait for the deployment, then verify it
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          bash scripts/wait-for-deploy.sh
+          bash scripts/verify-live.sh
+        env:
+          PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
+          DIGITALOCEAN_TOKEN: ${{ secrets.DIGITALOCEAN_TOKEN }}
 {% endraw %}
 {% if include_frontend %}
 

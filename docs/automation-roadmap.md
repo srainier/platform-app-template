@@ -1,5 +1,9 @@
 # Automation roadmap
 
+> **Superseded** by [plans/2026-12-20_one-command-new-app.md](plans/2026-12-20_one-command-new-app.md).
+> Suggestion 1 was replaced by shared SaaS defaults (no per-app keys at all),
+> and `scripts/setup-saas.sh` is gone. Kept for the findings it records.
+
 What still needs a person when starting a new app, and how to remove it. This is
 based on the `hello-verify` end-to-end run (October 2026); the current
 procedure is [new-app-guide.md](new-app-guide.md).
