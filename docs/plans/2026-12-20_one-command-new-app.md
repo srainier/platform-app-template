@@ -186,33 +186,35 @@ One-time prerequisite: set the DigitalOcean GitHub app to **All repositories**.
 
 ### Phase 2: onboarding in CI (about a day)
 
-- [ ] `onboard-app.sh --ci`; `onboard-app.yml`; `offboard-app.yml`.
-- [ ] Shared concurrency group across `pulumi-up`, `pulumi-preview`, onboard and
-      offboard.
-- [ ] Prove it on a hand-scaffolded app, then delete the laptop instructions
-      from both READMEs.
+- [x] `onboard-app.sh --ci`; `onboard-app.yml`; `offboard-app.sh`;
+      `offboard-app.yml`. List edits tested against a local Pulumi backend.
+- [x] Shared concurrency group across `pulumi-up`, onboard and offboard
+      (previews don't write, and Pulumi Cloud locks the stack anyway).
+- [ ] Prove it live, then delete the laptop fallback from both READMEs.
 
 ### Phase 3: the one command (one to two days)
 
-- [ ] `REPO_ADMIN_TOKEN`, `DO_APP_DEPLOYER_TOKEN` and a Pulumi token as
-      platform-infra secrets.
-- [ ] `new-app.yml` and `destroy-app.yml` as above; `scripts/new-app` wrapper.
-- [ ] Template `deploy.yml`: wait for the deployment and run `verify-live.sh`.
-- [ ] Template: add a root `CLAUDE.md` (commands, layout, how deploys happen,
-      what not to touch).
-- [ ] Replace `new-app-guide.md` with a short page: the command, what it does,
-      how to recover each step.
+- [ ] **Yours:** `REPO_ADMIN_TOKEN` and `DO_APP_DEPLOYER_TOKEN` as
+      platform-infra secrets (README, "Secrets for the app workflows").
+- [x] `new-app.yml` and `destroy-app.yml`; `scripts/new-app` wrapper. Linted,
+      not yet run live.
+- [x] Template `deploy.yml`: wait for the deployment and run `verify-live.sh`.
+- [x] Template: root `CLAUDE.md`.
+- [ ] After the first green canary: shrink `new-app-guide.md` to the command,
+      what it does, and how to recover each step.
 
 ### Phase 4: keep it working (about a day)
 
-- [ ] Template CI: render both `include_frontend` variants and run every check,
-      on PRs and weekly on a schedule.
-- [ ] Tag template releases; `new-app.yml` pins a tag.
-- [ ] Fix today's drift: `sentry-sdk` extra, FastAPI `root_path`; add upper
-      bounds on major versions.
-- [ ] Weekly canary in platform-infra: `new-app` → verify → `destroy-app` for
-      `canary-<date>`; a failure opens an issue.
-- [ ] Token health job: call each vendor's auth endpoint weekly.
+- [x] Template CI: render three variants and run every check, on push and
+      weekly.
+- [ ] Tag template releases (`new-app.yml` already takes a `template_ref` and
+      copier uses the latest tag by default).
+- [x] `sentry-sdk` extra removed.
+- [ ] FastAPI `root_path` deprecation: needs a live check of how App Platform
+      forwards `/api` before changing; add upper bounds on major versions.
+- [x] Canary workflow (`new-app` → verify → `destroy-app`), manual for now.
+- [ ] Give the canary its weekly schedule once it has passed live.
+- [x] Token health job, weekly.
 - [ ] Align Python and action versions across both repos (3.13 vs 3.14,
       `checkout@v4` vs `@v6`).
 

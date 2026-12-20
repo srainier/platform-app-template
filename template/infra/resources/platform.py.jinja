@@ -14,4 +14,15 @@ def default(key: str) -> pulumi.Output[Any]:
 
     Fails the deployment with a clear error if the platform doesn't publish it.
     """
-    return platform.require_output(f"default_{key}")
+
+    def _require(value: Any) -> Any:
+        if not value:
+            raise ValueError(
+                f"No value for '{key}': this app sets none and platform-infra "
+                f"publishes no 'default_{key}' output. Set the shared default "
+                "(platform-infra README, 'Shared SaaS defaults') or run "
+                f"`pulumi config set --secret {key} <value>` in infra/."
+            )
+        return value
+
+    return platform.get_output(f"default_{key}").apply(_require)

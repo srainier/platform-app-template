@@ -1,5 +1,10 @@
 # New app on the platform
 
+> **This is the manual procedure.** The intended path is one command,
+> `scripts/new-app <slug>` in platform-infra, which runs all of this in a
+> workflow (platform-infra README, "New app in one command"). Use this guide
+> when that isn't set up yet or you need to do a step by hand.
+
 Follow this guide, or hand it to an agent, and you end up with a new app
 generated from `platform-app-template`, in its own GitHub repo, running on the
 shared `platform-infra` stack with sign-in, a database, a feature flag, error
@@ -190,7 +195,15 @@ reach the shared database until Phase 6.
 
 ## Phase 6: onboarding [admin]
 
-Run in `platform-infra`, on a clean `main`:
+The short way, from anywhere with `gh`:
+
+```bash
+gh workflow run onboard-app.yml -R srainier/platform-infra -f name=$APP
+gh run watch -R srainier/platform-infra   # pick the run; it must end green
+```
+
+That commits the `trusted_app_ids` change to `main` and then applies it, so
+there is no PR to merge. The laptop way, in `platform-infra` on a clean `main`:
 
 ```bash
 cd ~/mini/platform-infra && git switch main && git pull --ff-only
@@ -265,7 +278,7 @@ You're done. Every merge to `main` now deploys automatically.
 |---|---|---|
 | Deploy workflow skipped with "set the … secrets" | Phase 3 not done | Set the secrets and re-run the workflow |
 | `pulumi up`: `Unable to authenticate you` / 401 | `DIGITALOCEAN_TOKEN` not set for that command | Prefix the command with `DIGITALOCEAN_TOKEN="$(cat ~/.config/platform/app-deployer.token)"` |
-| `pulumi up`: `required output 'default_…' does not exist` | The platform's shared SaaS defaults aren't set | Admin: platform-infra README, "Shared SaaS defaults" |
+| `pulumi up`: `No value for '…': … publishes no 'default_…' output` | The platform's shared SaaS defaults aren't set | Admin: platform-infra README, "Shared SaaS defaults" |
 | `check-config.sh`: flagsmith wrong format | Client-side key stored | Use the **Server-side** key (`ser.…`) |
 | `check-config.sh`: honeycomb wrong format | Key ID (32 chars) stored | Create a new ingest key and copy the 64-char value from the dialog |
 | Health stays `"database":"waiting"` after onboarding | Onboarding not done or incomplete; the `trusted_app_ids` PR not merged and then reverted by CI | Re-run `onboard-app.sh` (it's idempotent) and merge its PR |

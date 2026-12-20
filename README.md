@@ -40,7 +40,20 @@ When you scaffold from this template, your new repo gets:
 
 ## Usage
 
-> **Starting a new app? Use [docs/new-app-guide.md](docs/new-app-guide.md).**
+**The one-command path.** From a checkout of `platform-infra`:
+
+```bash
+scripts/new-app my-new-app "My New App"      # add --no-frontend for API only
+```
+
+That dispatches platform-infra's `New app` workflow, which scaffolds from this
+template, creates the private repo, deploys, onboards the app to the shared
+clusters, verifies it and prints the repo and app URLs. See platform-infra →
+["New app in one command"](https://github.com/srainier/platform-infra#new-app-in-one-command)
+for the one-time setup. It has not yet had a live run; until it has, the manual
+procedure below is the proven path.
+
+> **Doing it by hand? Use [docs/new-app-guide.md](docs/new-app-guide.md).**
 > It's the agent-ready procedure: a **Step 0** that collects the tokens up
 > front, then phases with a checkpoint each. The steps below are the
 > condensed version. [docs/automation-roadmap.md](docs/automation-roadmap.md)
@@ -180,13 +193,14 @@ permanent fork.
 my-new-app/
 ├── LICENSE
 ├── README.md
+├── CLAUDE.md                   # guidance for coding agents working in the app
 ├── .gitignore
 ├── .env.example                # full env reference
 ├── compose.yaml                # local Postgres + Valkey
 ├── .github/
 │   └── workflows/
 │       ├── checks.yml          # PR: pyright, ruff, pytest, build (frontend)
-│       └── deploy.yml          # main: pulumi up
+│       └── deploy.yml          # main: pulumi up, wait for the release, verify-live
 ├── backend/
 │   ├── .env.example            # copy to backend/.env for local backend
 │   ├── pyproject.toml          # uv-managed, pyright strict, ruff, pytest
@@ -213,6 +227,7 @@ my-new-app/
 │   ├── preflight-new-app.sh    # Checks repo/auth and prints credential checklist
 │   ├── load-config.sh          # Gives the app its own SaaS values (overrides the shared defaults)
 │   ├── check-config.sh         # Validates the SaaS values in use (own or shared default)
+│   ├── wait-for-deploy.sh      # Waits for DigitalOcean to release a deploy (used by CI)
 │   ├── verify-live.sh          # Smoke-tests the live app (health incl. DB, flag, auth)
 │   └── dev-env.sh              # Fills local env files from Pulumi config
 ├── frontend/                   # if include_frontend=yes
@@ -229,6 +244,13 @@ my-new-app/
         ├── MyNewAppApp.swift
         └── ContentView.swift
 ```
+
+## Working on the template
+
+`.github/workflows/template-ci.yml` renders three variants (API only, frontend,
+frontend + iOS) and runs every check a generated app runs, on each push and
+weekly. Dependencies are locked when an app is generated, so the weekly run is
+what tells you a new release has broken fresh apps.
 
 ## License
 

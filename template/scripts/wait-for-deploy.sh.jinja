@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Wait for DigitalOcean to finish deploying this app, so a green Deploy run
+# means the new code is actually live. Used by .github/workflows/deploy.yml.
+#
+# Fails if the latest deployment ends in ERROR or CANCELED, or doesn't finish
+# within 15 minutes. Needs DIGITALOCEAN_TOKEN (app:read) and Pulumi access.
+set -euo pipefail
+
+cd "$(dirname "$0")/../infra"
+: "${DIGITALOCEAN_TOKEN:?set DIGITALOCEAN_TOKEN}"
+
+APP_ID="$(pulumi stack output app_id --stack prod)"
+
+# A push to main starts a DigitalOcean deployment a few seconds later; give it
+# time to appear so we don't report the previous one as "done".
+sleep 30
+
+for _ in $(seq 1 60); do
+  phase="$(curl -fsS -H "Authorization: Bearer ${DIGITALOCEAN_TOKEN}" \
+    "https://api.digitalocean.com/v2/apps/${APP_ID}/deployments?per_page=1" |
+    python3 -c '
+import json, sys
+deployments = json.load(sys.stdin).get("deployments") or []
+print(deployments[0].get("phase", "UNKNOWN") if deployments else "NONE")' || echo "UNREADABLE")"
+  case "${phase}" in
+    ACTIVE)
+      echo "Deployment is active."
+      exit 0 ;;
+    ERROR|CANCELED)
+      echo "ERROR: the latest deployment ended in ${phase}. See the app's" >&2
+      echo "       Activity tab in the DigitalOcean console for the build log." >&2
+      exit 1 ;;
+    *)
+      echo "  deployment phase: ${phase}; waiting…"
+      sleep 15 ;;
+  esac
+done
+echo "ERROR: the deployment did not finish within 15 minutes." >&2
+exit 1
