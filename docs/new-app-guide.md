@@ -28,16 +28,17 @@ Rules for agents:
 - Don't delete cloud, GitHub or SaaS resources. Teardown is a separate, human
   decision.
 
-This guide was proven end to end with `hello-verify` (October 2026). It assumes
-a template version that includes PR #9 (the app comes up before onboarding).
+The flow was proven end to end with `hello-verify` (October 2026), when each
+app still had its own SaaS keys. The shared-defaults path used here has passed
+the template's checks but has not yet had a live run.
 
 ---
 
 ## Step 0: collect everything up front [you]
 
 This is all the manual work. Do it once at the start and the rest can run
-unattended, apart from the admin's onboarding in Phase 6. Budget about 30
-minutes the first time and 15 for later apps.
+unattended, apart from the admin's onboarding in Phase 6. After the first
+time, a new app needs only 0.2 and 0.4.
 
 ### 0.1 Once per person (skip what you've already done)
 
@@ -77,39 +78,15 @@ minutes the first time and 15 for later apps.
 | Frontend? | yes or no | yes |
 | iOS? | yes or no | no |
 
-### 0.3 Create the SaaS resources and hand off five values
+### 0.3 SaaS credentials: nothing per app
 
-Follow [credentials.md](credentials.md) for the click paths and the
-**Copy this / Not these** tables. Each vendor shows look-alike keys:
+Clerk, Flagsmith, Sentry and Honeycomb default to the platform's shared set
+(the `default_*` outputs of `platform-infra/prod`), so a new app needs no vendor
+UI. The admin sets those up once (platform-infra README, "Shared SaaS
+defaults"). Phase 1 checks that they exist.
 
-1. **Clerk**: create an application named after the app (Development
-   instance). You get a `pk_test_…` publishable key and an `sk_test_…` secret
-   key.
-2. **Flagsmith**: in the shared project, **Production** environment, create a
-   **server-side** environment key named `<APP>-backend` (`ser.…`). Don't create
-   a flag; `hello_banner` already exists and is shared by all apps.
-3. **Sentry**: create a **FastAPI** project named `<APP>`. Copy its DSN.
-4. **Honeycomb**: in the `prod` environment, create an **ingest** key named
-   `<APP>`. Copy the 64-character value from the dialog; it's shown only once.
-
-Put the five values in a private hand-off file. Phase 4 loads it into Pulumi
-config and then you delete it:
-
-```bash
-APP=my-new-app
-mkdir -p ~/.config/platform/apps
-(umask 077; cat > ~/.config/platform/apps/$APP.env <<'EOF'
-CLERK_PUBLISHABLE_KEY=''
-CLERK_SECRET_KEY=''
-FLAGSMITH_API_KEY=''
-SENTRY_DSN=''
-HONEYCOMB_API_KEY=''
-EOF
-)
-open -e ~/.config/platform/apps/$APP.env   # or any plain-text editor: paste each value between its quotes, save
-```
-
-Leave out `CLERK_PUBLISHABLE_KEY` for an app without a frontend.
+An app that later needs its own Clerk application, Sentry project or keys
+follows [credentials.md](credentials.md). That's never part of starting one.
 
 ### 0.4 Line up the admin
 
@@ -125,13 +102,11 @@ APP=<slug>  DISPLAY="<display name>"  FRONTEND=<true|false>  IOS=<true|false>
 GITHUB_OWNER=srainier  PULUMI_ORG=srainier
 ~/.config/platform/app-deployer.token     present (chmod 600)
 ~/.config/platform/pulumi-ci.token        present (chmod 600)
-~/.config/platform/apps/$APP.env          present (chmod 600), five values
 DigitalOcean GitHub app                   All repositories / or add the repo after Phase 2
 Admin for Phase 6                         <name>; agent may / may not run onboarding and merge
 ```
 
-What an agent **can't** do, so these stay with people: anything in a vendor
-web UI (0.3), creating tokens (0.1), granting the GitHub app access to a repo,
+What an agent **can't** do, so these stay with people: creating tokens (0.1), granting the GitHub app access to a repo,
 signing in to the app in a browser (Phase 7), and looking at the Sentry and
 Honeycomb dashboards, unless you also hand over read tokens for them.
 
@@ -142,15 +117,21 @@ Honeycomb dashboards, unless you also hand over read tokens for them.
 ```bash
 APP=my-new-app
 for f in app-deployer pulumi-ci; do test -s ~/.config/platform/$f.token || echo "missing $f.token"; done
-test -s ~/.config/platform/apps/$APP.env || echo "missing hand-off file"
 pulumi whoami && gh auth status && uv --version && copier --version
 pulumi stack output do_region --stack srainier/platform-infra/prod   # read access to the platform
+pulumi stack output --json --stack srainier/platform-infra/prod | python3 -c '
+import json, sys
+out = json.load(sys.stdin)
+keys = ["clerk_secret_key", "clerk_publishable_key", "flagsmith_api_key", "sentry_dsn", "honeycomb_api_key"]
+missing = [k for k in keys if f"default_{k}" not in out]
+print("MISSING platform defaults: " + ", ".join(missing) if missing else "platform SaaS defaults present")'
 gh repo view srainier/$APP 2>&1 | grep -q 'Could not resolve' && echo "repo name free"
 pulumi project ls 2>/dev/null | grep -q "^  $APP " && echo "PULUMI PROJECT EXISTS: pick another name"
 ```
 
-**Checkpoint:** nothing reported missing, `do_region` prints `nyc3`, and the
-repo name is free.
+**Checkpoint:** nothing reported missing, `do_region` prints `nyc3`, the
+platform SaaS defaults are present, and the repo name is free. (`clerk_publishable_key`
+only matters for an app with a frontend.)
 
 ## Phase 2: scaffold and create the repo [agent]
 
@@ -183,20 +164,17 @@ DIGITALOCEAN_TOKEN="$(cat ~/.config/platform/app-deployer.token)" bash scripts/p
 **Checkpoint:** preflight ends with `Preflight complete.` and lists both
 secrets as `set`.
 
-## Phase 4: stack and config [agent]
+## Phase 4: stack [agent]
 
 ```bash
 cd infra && pulumi stack init prod && cd ..
-bash scripts/load-config.sh      # reads ~/.config/platform/apps/$APP.env
 bash scripts/check-config.sh     # formats + read-only vendor calls; prints no values
-git add infra/Pulumi.prod.yaml && git commit -qm "chore: prod config (encrypted)" && git push
 ```
 
-**Checkpoint:** every `check-config.sh` line says `ok`, and `git show
---stat HEAD` lists only `infra/Pulumi.prod.yaml`. If a line says FAIL, the
-person fixes that value in the hand-off file (credentials.md says which key is
-which), then re-run both scripts. When it passes, delete the hand-off file:
-`rm ~/.config/platform/apps/$APP.env`.
+**Checkpoint:** every `check-config.sh` line says `ok` and shows
+`[platform default]`. A FAIL here is a problem with the shared defaults: stop
+and tell the admin which line failed. There's nothing to commit;
+`infra/Pulumi.prod.yaml` holds no secrets for an app on the shared defaults.
 
 ## Phase 5: deploy [agent]
 
@@ -259,7 +237,7 @@ note comes back from `GET /api/notes`.
    up or in with your email and the code Clerk sends.
 2. The page shows **"Backend /me says: user_id: user_…"**.
 3. Under "Database (Postgres)", type a note and click **Add**. It appears in the list.
-4. Sentry → project `<APP>` → Issues shows
+4. Sentry → project `experiments` → Issues, filtered by `app:<APP>`, shows
    `RuntimeError: Intentional test error for Sentry verification`.
 5. Honeycomb → `prod` → a dataset named after the app has spans for `/api/…`.
 
@@ -287,8 +265,9 @@ You're done. Every merge to `main` now deploys automatically.
 |---|---|---|
 | Deploy workflow skipped with "set the … secrets" | Phase 3 not done | Set the secrets and re-run the workflow |
 | `pulumi up`: `Unable to authenticate you` / 401 | `DIGITALOCEAN_TOKEN` not set for that command | Prefix the command with `DIGITALOCEAN_TOKEN="$(cat ~/.config/platform/app-deployer.token)"` |
-| `check-config.sh`: flagsmith wrong format | Client-side key copied | Use the **Server-side** key (`ser.…`) |
-| `check-config.sh`: honeycomb wrong format | Key ID (32 chars) copied | Create a new ingest key and copy the 64-char value from the dialog |
+| `pulumi up`: `required output 'default_…' does not exist` | The platform's shared SaaS defaults aren't set | Admin: platform-infra README, "Shared SaaS defaults" |
+| `check-config.sh`: flagsmith wrong format | Client-side key stored | Use the **Server-side** key (`ser.…`) |
+| `check-config.sh`: honeycomb wrong format | Key ID (32 chars) stored | Create a new ingest key and copy the 64-char value from the dialog |
 | Health stays `"database":"waiting"` after onboarding | Onboarding not done or incomplete; the `trusted_app_ids` PR not merged and then reverted by CI | Re-run `onboard-app.sh` (it's idempotent) and merge its PR |
 | `verify-live.sh`: no live URL | No live deployment when `app_url` was captured | Export `DIGITALOCEAN_TOKEN` (the script then asks DO), or check the deployment in the DO console |
 | After `pulumi refresh`, `up` rewrites every env var and redeploys | DO returns env vars in its own order | Run `up` once more; it settles. Avoid refreshes |
@@ -309,5 +288,6 @@ Then:
 1. Open a platform-infra PR that removes the app's UUID from `trusted_app_ids`
    (after the destroy).
 2. Delete the repo (`gh repo delete srainier/$APP`).
-3. Delete the Clerk application, the Flagsmith server-side key, the Sentry
-   project and the Honeycomb ingest key. Keep `hello_banner`.
+3. Only if the app had its own: delete its Clerk application, Flagsmith
+   server-side key, Sentry project and Honeycomb ingest key. Never delete the
+   shared `experiments` ones or `hello_banner`.

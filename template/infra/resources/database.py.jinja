@@ -27,10 +27,10 @@ db_pool = do.DatabaseConnectionPool(
     cluster_id=platform.postgres_cluster_id,
     name="{{ app_name | replace('-', '_') }}_pool",
     mode="transaction",
-    # The shared db-s-1vcpu-1gb cluster has ~22 pooled connections and
-    # platform-pool already reserves 10; keep this modest so several apps can
-    # coexist on one cluster.
-    size=5,
+    # A pool reserves its size in backend connections, and the shared
+    # db-s-1vcpu-1gb cluster has about 22 to hand out, so this caps how many
+    # apps fit (about 7 at size 3). Raise it only for an app that needs it.
+    size=3,
     db_name=db.name,
     user=db_user.name,
 )

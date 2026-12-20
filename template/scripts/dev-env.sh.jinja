@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Create the git-ignored local env files and fill in the SaaS dev keys from
-# this app's Pulumi config, without printing secret values.
+# this app's Pulumi config (or, where unset, the platform's shared defaults),
+# without printing secret values.
 #
 #   bash scripts/dev-env.sh
 #
@@ -11,6 +12,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 INFRA="${ROOT}/infra"
+PLATFORM_STACK="{{ pulumi_org }}/platform-infra/prod"
 
 # Refuse to write secrets into a file git would pick up.
 ensure_env_file() {
@@ -33,9 +35,14 @@ ensure_env_file() {
 # set_from_pulumi <env file> <ENV_VAR> <pulumi config key>
 set_from_pulumi() {
     local file="$1" var="$2" key="$3" value
+    local from="app config"
     if ! value="$(pulumi -C "${INFRA}" config get "${key}" 2>/dev/null)" || [[ -z "${value}" ]]; then
-        echo "  SKIP ${var}: Pulumi config '${key}' is not set (see docs/credentials.md)"
-        return
+        from="platform default"
+        if ! value="$(pulumi stack output "default_${key}" --show-secrets \
+                --stack "${PLATFORM_STACK}" 2>/dev/null)" || [[ -z "${value}" ]]; then
+            echo "  SKIP ${var}: no '${key}' in this app's config or the platform defaults"
+            return
+        fi
     fi
     # The value travels via the environment, never argv, so it is not exposed
     # in the process list or shell trace.
@@ -47,7 +54,7 @@ set_from_pulumi() {
     ' "${file}" > "${file}.tmp"
     mv "${file}.tmp" "${file}"
     chmod 600 "${file}"
-    echo "  set ${var}"
+    echo "  set ${var} (${from})"
 }
 
 BACKEND_ENV="${ROOT}/backend/.env"

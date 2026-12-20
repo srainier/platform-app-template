@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
-# Store this app's SaaS values as Pulumi config without printing them.
+# Give this app its OWN SaaS values (instead of the platform's shared
+# defaults) by storing them as Pulumi config, without printing them. Keys left
+# out of the file keep using the shared default.
 #
 # Reads a private hand-off file (default ~/.config/platform/apps/{{ app_name }}.env,
-# chmod 600) holding single-quoted KEY='value' lines. See the new-app guide,
-# Step 0, in platform-app-template. Delete the file once this succeeds.
+# chmod 600) holding single-quoted KEY='value' lines. See docs/credentials.md
+# in platform-app-template. Delete the file once this succeeds.
 set -euo pipefail
 
 FILE="${1:-${HOME}/.config/platform/apps/{{ app_name }}.env}"
 [[ -r "${FILE}" ]] || { echo "ERROR: ${FILE} not found." >&2; exit 1; }
-perm="$(stat -f %Lp "${FILE}" 2>/dev/null || stat -c %a "${FILE}")"
+# GNU stat first: on Linux `stat -f` means "filesystem" and succeeds with junk.
+perm="$(stat -c %a "${FILE}" 2>/dev/null || stat -f %Lp "${FILE}")"
 if [[ "${perm}" != "600" && "${perm}" != "400" ]]; then
   echo "ERROR: ${FILE} is mode ${perm}; run: chmod 600 '${FILE}'" >&2
   exit 1
@@ -21,13 +24,15 @@ set +a
 
 cd "$(dirname "$0")/../infra"
 
+stored=0
 store() {  # store <config-key> <env-var> [--secret]
   local key="$1" var="$2" flag="${3:-}" val
   val="${!var:-}"
   if [[ -z "${val}" ]]; then
-    echo "ERROR: ${var} is missing or empty in ${FILE}" >&2
-    exit 1
+    echo "  skip   ${key} (not in file; platform default stays in use)"
+    return
   fi
+  stored=$((stored + 1))
   # shellcheck disable=SC2086
   printf '%s' "${val}" | pulumi config set ${flag} "${key}" --stack prod
   echo "  stored ${key}"
@@ -40,4 +45,8 @@ store clerk_publishable_key CLERK_PUBLISHABLE_KEY
 store flagsmith_api_key FLAGSMITH_API_KEY --secret
 store sentry_dsn SENTRY_DSN --secret
 store honeycomb_api_key HONEYCOMB_API_KEY --secret
+if [[ "${stored}" == "0" ]]; then
+  echo "ERROR: ${FILE} holds none of the expected values." >&2
+  exit 1
+fi
 echo "Done. Next: bash scripts/check-config.sh, then commit infra/Pulumi.prod.yaml."

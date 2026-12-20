@@ -41,8 +41,8 @@ When you scaffold from this template, your new repo gets:
 ## Usage
 
 > **Starting a new app? Use [docs/new-app-guide.md](docs/new-app-guide.md).**
-> It's the tested, agent-ready procedure: a **Step 0** that collects every token
-> and key up front, then phases with a checkpoint each. The steps below are the
+> It's the agent-ready procedure: a **Step 0** that collects the tokens up
+> front, then phases with a checkpoint each. The steps below are the
 > condensed version. [docs/automation-roadmap.md](docs/automation-roadmap.md)
 > lists what still needs a person and how to automate it.
 
@@ -84,26 +84,14 @@ bash scripts/preflight-new-app.sh
 pbpaste | gh secret set PULUMI_ACCESS_TOKEN   # dedicated Pulumi access token
 gh secret set DIGITALOCEAN_TOKEN < ~/.config/platform/app-deployer.token
 
-# 9. Create the SaaS resources and collect five values: Clerk publishable +
-#    secret key, Flagsmith server-side key, Sentry DSN, Honeycomb ingest key.
-#    Follow docs/credentials.md: each service shows look-alike keys, and it
-#    lists exactly which one to copy. (scripts/setup-saas.sh can pre-create
-#    Flagsmith/Sentry/Honeycomb projects, but you still copy keys from the UIs.)
+# 9. SaaS credentials: nothing to do. Clerk, Flagsmith, Sentry and Honeycomb
+#    default to the platform's shared set (platform-infra `default_*` outputs).
+#    To give this app its own later, see docs/credentials.md.
 
-# 10. Initialise your app stack, then store each value as Pulumi config.
-#     Copy a value in the vendor UI, then run its line (keeps secrets out of
-#     shell history). The committed infra/Pulumi.prod.yaml holds them encrypted.
+# 10. Initialise your app stack
 cd infra
 pulumi stack init prod   # first time only — you create and own this stack
-pbpaste | pulumi config set clerk_publishable_key            # pk_test_...
-pbpaste | pulumi config set --secret clerk_secret_key        # sk_test_...
-pbpaste | pulumi config set --secret flagsmith_api_key       # ser....
-pbpaste | pulumi config set --secret sentry_dsn              # https://...@...sentry.io/...
-pbpaste | pulumi config set --secret honeycomb_api_key       # hcaik_... (64 chars)
-#     (or put all five in a chmod-600 file and run `bash ../scripts/load-config.sh`;
-#      then `bash ../scripts/check-config.sh` tests each value without printing it)
-git add Pulumi.prod.yaml && git commit -m "chore: prod config" && git push
-#     (values are encrypted; CI's `pulumi up` reads this file)
+bash ../scripts/check-config.sh   # optional: tests the values the app will use
 
 # 11. Deploy infrastructure (creates your app + per-app database/user/pool)
 export DIGITALOCEAN_TOKEN="$(cat ~/.config/platform/app-deployer.token)"
@@ -148,9 +136,9 @@ pulumi stack rm prod
 ```
 
 Then open a platform-infra PR removing the app's UUID from `trusted_app_ids`
-(after the destroy, not before), delete the GitHub repo, and delete the app's
-Clerk application, Flagsmith server-side key, Sentry project and Honeycomb
-ingest key. Keep the shared `hello_banner` flag.
+(after the destroy, not before) and delete the GitHub repo. An app on the
+shared SaaS defaults has nothing else to clean up; if it had its own Clerk
+application, Flagsmith key, Sentry project or Honeycomb key, delete those too.
 
 ## Troubleshooting
 
@@ -217,15 +205,14 @@ my-new-app/
 │   ├── __main__.py
 │   └── resources/
 │       ├── platform.py         # StackReference → platform-infra
-│       ├── config.py           # Pulumi secrets (Clerk, Flagsmith, Sentry, Honeycomb)
+│       ├── config.py           # SaaS credentials: own config, else platform defaults
 │       ├── database.py         # Creates DB on shared cluster
 │       ├── app_platform.py     # DO App Platform service + static site + all secrets
 │       └── outputs.py
 ├── scripts/
 │   ├── preflight-new-app.sh    # Checks repo/auth and prints credential checklist
-│   ├── setup-saas.sh           # Assists Flagsmith/Sentry/Honeycomb setup
-│   ├── load-config.sh          # Stores SaaS values from a private file as Pulumi config
-│   ├── check-config.sh         # Validates SaaS config (formats + read-only vendor calls)
+│   ├── load-config.sh          # Gives the app its own SaaS values (overrides the shared defaults)
+│   ├── check-config.sh         # Validates the SaaS values in use (own or shared default)
 │   ├── verify-live.sh          # Smoke-tests the live app (health incl. DB, flag, auth)
 │   └── dev-env.sh              # Fills local env files from Pulumi config
 ├── frontend/                   # if include_frontend=yes

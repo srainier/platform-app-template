@@ -170,16 +170,19 @@ One-time prerequisite: set the DigitalOcean GitHub app to **All repositories**.
 
 ### Phase 1: remove per-app inputs (about a day)
 
-- [ ] Create the shared Clerk app, Sentry project, Honeycomb key and Flagsmith
-      key once; store as platform-infra secret config.
-- [ ] platform-infra: export `default_*` secret outputs; document them.
-- [ ] Template: optional per-app config falling back to platform defaults;
-      set the Sentry tag and OTel service name from the app name.
-- [ ] Template: delete `setup-saas.sh`; shrink `credentials.md` to a
-      "graduating an app" page.
-- [ ] Capacity: drop or shrink `platform-pool`, cut the per-app pool to 2 or 3,
-      and write down the resulting app ceiling.
-- [ ] DigitalOcean GitHub app → All repositories.
+- [ ] **Yours:** create the shared Clerk app, Sentry project, Honeycomb key and
+      Flagsmith key once and store them as platform-infra config (README,
+      "Shared SaaS defaults").
+- [x] platform-infra: export `default_*` outputs; document them.
+- [x] Template: optional per-app config falling back to platform defaults;
+      Sentry events tagged with the app name.
+- [x] Template: delete `setup-saas.sh`; turn `credentials.md` into a
+      "giving an app its own credentials" page.
+- [x] Capacity: `platform-pool` removed, per-app pool cut to 3, ceiling of
+      about 7 apps documented.
+- [ ] **Yours:** DigitalOcean GitHub app → All repositories.
+- [ ] Live run of a new app on the shared defaults (needs Phase 0 and the two
+      items above).
 
 ### Phase 2: onboarding in CI (about a day)
 
@@ -222,7 +225,7 @@ One-time prerequisite: set the DigitalOcean GitHub app to **All repositories**.
   instance.
 - Auth on `/api/notes`; gate `/api/debug/error`.
 
-## Decisions needed
+## Decisions (agreed 2026-12-20: yes to all three recommendations)
 
 1. **Shared SaaS defaults for experiments?** Recommended: yes. It is the
    difference between zero and five manual values per app. The cost is a shared
